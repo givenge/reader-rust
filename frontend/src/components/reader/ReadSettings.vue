@@ -38,6 +38,36 @@
         </div>
       </div>
 
+      <!-- 自定义字体名（如 方正兰亭黑_GBK） -->
+      <div class="setting-row setting-row-top">
+        <label>自定义字体</label>
+        <input
+          class="voice-select"
+          type="text"
+          :value="customFontName"
+          placeholder="输入字体名，如 方正兰亭黑_GBK"
+          @input="handleCustomFontInput"
+        >
+      </div>
+
+      <!-- 纸张纹理（旧版 6 套 PNG 底纹 + 纯色） -->
+      <div class="setting-row">
+        <label>纸张纹理</label>
+        <div class="theme-swatches">
+          <button
+            v-for="p in paperTextures"
+            :key="p.id"
+            class="swatch texture-swatch"
+            :class="{ active: config.paperTexture === p.id }"
+            :style="textureSwatchStyle(p.id)"
+            :title="p.label"
+            @click="store.updateConfig('paperTexture', p.id)"
+          >
+            <svg v-if="config.paperTexture === p.id" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M20 6 9 17l-5-5" /></svg>
+          </button>
+        </div>
+      </div>
+
       <!-- 简繁转换 -->
       <div class="setting-row">
         <label>简繁转换</label>
@@ -394,7 +424,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { useReaderStore, themePresets, fontPresets } from '../../stores/reader'
+import { useReaderStore, themePresets, fontPresets, paperTextures } from '../../stores/reader'
 import { useAiBookStore } from '../../stores/aiBook'
 import { useAppStore } from '../../stores/app'
 
@@ -405,6 +435,26 @@ const config = computed(() => store.config)
 const theme = computed(() => store.currentTheme)
 const serverModelLoaded = ref(false)
 const canUseServerModel = computed(() => Boolean(aiBookStore.serverModelConfig?.canUseServerModel))
+
+// A fontFamily value not in fontPresets is treated as a custom font name.
+const customFontName = computed(() => {
+  const value = config.value.fontFamily
+  return fontPresets.some(p => p.value === value) ? '' : value
+})
+
+function handleCustomFontInput(event: Event) {
+  store.updateConfig('fontFamily', (event.target as HTMLInputElement).value.trim())
+}
+
+function textureSwatchStyle(id: string) {
+  if (!id) return { background: 'linear-gradient(135deg, #fff 50%, #ddd 50%)' }
+  const p = paperTextures.find(item => item.id === id)
+  return {
+    backgroundColor: p?.content || '#fff',
+    backgroundImage: `url('/textures/content_${id}.png')`,
+    backgroundRepeat: 'repeat',
+  }
+}
 
 function step(key: 'fontSize' | 'fontWeight' | 'pageWidth' | 'animateDuration' | 'scrollPixel' | 'pageSpeed', delta: number, min: number, max: number) {
   const val = Math.max(min, Math.min(max, (config.value[key] as number) + delta))
@@ -590,6 +640,10 @@ onMounted(async () => {
 
 .swatch.active {
   border-color: var(--color-primary, #c97f3a);
+}
+
+.texture-swatch {
+  background-size: 50px 50px;
 }
 
 .swatch svg {

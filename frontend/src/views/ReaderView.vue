@@ -6,6 +6,9 @@
       background: theme.body,
       color: theme.fontColor,
       fontFamily: currentFontFamily,
+      '--reader-body-texture': readerBodyTexture,
+      '--reader-content-texture': readerContentTexture,
+      '--reader-page-width': config.pageWidth + 'px',
       '--color-primary': '#c97f3a'
     }"
     @click="handleBackgroundClick"
@@ -22,6 +25,7 @@
             v-if="store.activePanel === 'catalog' || store.activePanel === 'bookmark'"
             :initial-tab="store.activePanel === 'bookmark' ? 'bookmarks' : 'chapters'"
             @jump-chapter="jumpFromCatalog"
+            @jump-bookmark="jumpFromBookmark"
           />
           <ReadSettings v-else-if="store.activePanel === 'settings'" />
           <ReaderBookshelf v-else-if="store.activePanel === 'bookshelf'" />
@@ -43,7 +47,6 @@
       v-if="!isMobile"
       :is-speaking="store.isSpeaking"
       :is-paused="store.isPaused"
-      @bookmark="toggleBookmark"
       @search="toggleSearch"
       @info="openInfo"
       @ai="openAiBook"
@@ -128,7 +131,7 @@
         :style="{
           maxWidth: isHorizontalPageMode ? 'none' : (config.pageWidth + 'px'),
           fontSize: config.fontSize + 'px',
-          fontWeight: config.fontWeight,
+          fontWeight: effectiveFontWeight,
           lineHeight: config.lineHeight,
           '--reader-page-width': config.pageWidth + 'px',
           '--reader-side-padding': '24px',
@@ -192,7 +195,7 @@
         :style="{
           maxWidth: config.pageWidth + 'px',
           fontSize: config.fontSize + 'px',
-          fontWeight: config.fontWeight,
+          fontWeight: effectiveFontWeight,
           lineHeight: config.lineHeight,
         }"
       >
@@ -351,6 +354,8 @@ const pendingRestorePosition = ref<SavedReadingPosition | null>(null)
 let pendingRestoreAttempts = 0
 let suppressPositionSaveUntil = 0
 let suppressContinuousScrollSyncUntil = 0
+/** Set during bookmark jumps so the chapter-change position restore does not override us. */
+let suppressRestoreUntil = 0
 let suppressContinuousAutoLoadUntil = 0
 const restoreStabilizeTimers: number[] = []
 const serverProgressAutoSaveScheduler = createReaderProgressAutoSaveScheduler({
@@ -478,8 +483,28 @@ function handleViewportChange() {
 }
 
 const currentFontFamily = computed(() => {
+  const custom = config.value.fontFamily.trim()
+  if (custom && !fontPresets.some(p => p.value === custom)) {
+    // Custom family names are stored as-is (quotes are added for multi-word names).
+    return custom.includes(' ') ? `"${custom}"` : custom
+  }
   const preset = fontPresets.find(p => p.value === config.value.fontFamily)
   return preset ? preset.family : ''
+})
+
+// Dark backgrounds need a heavier weight for readability; keep the user's choice if already bold.
+const effectiveFontWeight = computed(() => {
+  const isDark = store.isNight || appStore.theme === 'dark' || store.currentTheme.fontColor === '#ffffff'
+  return isDark && config.value.fontWeight < 500 ? 500 : config.value.fontWeight
+})
+
+const readerBodyTexture = computed(() => {
+  const id = config.value.paperTexture
+  return id && !store.isNight && appStore.theme !== 'dark' ? `url('/textures/body_${id}.png')` : 'none'
+})
+const readerContentTexture = computed(() => {
+  const id = config.value.paperTexture
+  return id && !store.isNight && appStore.theme !== 'dark' ? `url('/textures/content_${id}.png')` : 'none'
 })
 
 function formatChapterHtml(rawText: string) {
@@ -604,7 +629,7 @@ const {
   store,
   computed(() => ({
     fontSize: config.value.fontSize,
-    fontWeight: config.value.fontWeight,
+    fontWeight: effectiveFontWeight.value,
     lineHeight: config.value.lineHeight,
   })),
   currentFontFamily,
@@ -771,6 +796,37 @@ async function jumpFromCatalog(targetIndex: number) {
   store.closePanel()
 }
 
+async function jumpFromBookmark(target: { index: number; pos: number }) {
+  if (target.index < 0 || target.index >= store.chapters.length) return
+
+  store.closePanel()
+  // Prevent the normal "restore reading position" logic from overriding a bookmark jump.
+  suppressPositionSaveUntil = Date.now() + 1200
+  suppressRestoreUntil = Date.now() + 1500
+  pendingRestorePosition.value = null
+  pendingRestoreAttempts = 0
+
+  if (!isContinuousMode.value) {
+    await store.loadChapter(target.index)
+  } else {
+    await rebuildContinuousAtChapter(target.index)
+  }
+  pendingRestorePosition.value = null
+  pendingRestoreAttempts = 0
+  if (target.pos > 0) {
+    // Content may render a tick later; wait until the container is scrollable, then jump.
+    for (let attempt = 0; attempt < 10; attempt++) {
+      await nextTick()
+      const container = scrollContainerRef.value
+      if (container && container.scrollHeight > container.clientHeight) {
+        container.scrollTo({ top: target.pos, behavior: 'instant' })
+        if (Math.abs(container.scrollTop - target.pos) < 2) break
+      }
+      await new Promise(resolve => setTimeout(resolve, 60))
+    }
+  }
+}
+
 async function rebuildContinuousAtChapter(targetIndex: number) {
   suppressContinuousScrollSyncUntil = Date.now() + 500
   suppressContinuousAutoLoadUntil = Date.now() + 500
@@ -815,6 +871,11 @@ function buildServerSavedPosition(): SavedReadingPosition | null {
 }
 
 function loadSavedReadingPosition() {
+  if (Date.now() < suppressRestoreUntil) {
+    pendingRestorePosition.value = null
+    pendingRestoreAttempts = 0
+    return
+  }
   const key = getPositionStorageKey()
   if (!key) {
     pendingRestorePosition.value = null
@@ -1110,6 +1171,7 @@ function restoreReadingPositionInternal(saved: SavedReadingPosition | null, fina
 }
 
 function scheduleRestoreReadingPosition() {
+  if (Date.now() < suppressRestoreUntil) return
   if (restorePositionTimer) clearTimeout(restorePositionTimer)
   debugPositionLog('schedule restore', {
     attempts: pendingRestoreAttempts,
@@ -1268,6 +1330,7 @@ function clickZoneAction(zone: 'prev' | 'menu' | 'next') {
 function handleScroll() {
   hideSelectionMenu()
   const container = scrollContainerRef.value
+  if (container) store.chapterScrollTop = container.scrollTop
   if (container && isContinuousMode.value && continuousChapters.value.length) {
     if (Date.now() < suppressContinuousScrollSyncUntil) {
       scheduleSaveReadingPosition()
@@ -1873,6 +1936,8 @@ watch(
   height: 100%;
   overflow-y: auto;
   position: relative;
+  background-image: var(--reader-body-texture, none);
+  background-repeat: repeat;
   scroll-behavior: smooth;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
@@ -2009,6 +2074,17 @@ watch(
   margin-bottom: 2em;
   text-align: center;
   line-height: 1.4;
+}
+
+/* Legacy paper: textured article column with a subtle color difference
+   against the surrounding scroll surface (like paper on a desk). */
+.chapter-content {
+  background-color: v-bind('theme.content');
+  background-image: var(--reader-content-texture, none);
+  background-repeat: repeat;
+  background-attachment: fixed;
+  transition: all 0.3s ease, background-color 0.3s;
+  box-shadow: 0 0 40px rgba(0, 0, 0, 0.04);
 }
 
 .chapter-text {

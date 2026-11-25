@@ -1,8 +1,5 @@
-<template>
+﻿<template>
   <div class="reader-toolbar" :style="{ background: theme.popup, color: theme.fontColor }">
-    <button class="tb-btn" @click="$emit('bookmark')" title="书签">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z" /></svg>
-    </button>
     <button class="tb-btn" @click="$emit('search')" title="搜索">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" /></svg>
     </button>
@@ -72,7 +69,6 @@ defineProps<{
 }>()
 
 defineEmits<{
-  bookmark: []
   search: []
   info: []
   ai: []
@@ -93,30 +89,32 @@ defineEmits<{
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
-  padding: 8px 4px;
-  border-radius: 24px;
+  gap: 4px;
+  padding: 8px 5px;
+  border-radius: 26px;
   box-shadow: 0 2px 12px rgba(0,0,0,0.1);
   border: 1px solid rgba(0,0,0,0.06);
   transition: background 0.3s;
 }
 
 .tb-btn {
-  width: 36px;
-  height: 36px;
+  width: 44px;
+  height: 40px;
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 50%;
+  border-radius: 12px;
   color: inherit;
-  opacity: 0.55;
+  opacity: 0.6;
   transition: all 0.2s;
   flex-shrink: 0;
+  padding: 0;
+  box-sizing: border-box;
 }
 
 .tb-btn svg {
-  width: 18px;
-  height: 18px;
+  width: 22px;
+  height: 22px;
 }
 
 .tb-btn:hover {
@@ -182,12 +180,12 @@ defineEmits<{
     padding: 6px 3px;
   }
   .tb-btn {
-    width: 32px;
-    height: 32px;
+    width: 38px;
+    height: 36px;
   }
   .tb-btn svg {
-    width: 16px;
-    height: 16px;
+    width: 19px;
+    height: 19px;
   }
 }
 </style>

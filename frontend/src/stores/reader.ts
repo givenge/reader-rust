@@ -46,6 +46,8 @@ export interface ReadConfig {
   paragraphSpacing: number
   firstLineIndent: boolean
   fontColor: string
+  /** Legacy paper texture id (0/1/2/3/5/6), or '' for plain colors */
+  paperTexture: string
   pageWidth: number
   pageMode: 'auto' | 'mobile'
   readMethod: '上下滑动' | '左右翻页' | '上下滚动' | '上下滚动2'
@@ -68,7 +70,8 @@ const defaultConfig: ReadConfig = {
   paragraphSpacing: 0.2,
   firstLineIndent: true,
   fontColor: '',
-  pageWidth: 800,
+  paperTexture: '',
+  pageWidth: 1120,
   pageMode: 'auto',
   readMethod: '上下滑动',
   animateDuration: 300,
@@ -97,6 +100,25 @@ export interface ThemePreset {
   content: string
   fontColor: string
   popup: string
+}
+
+/** Legacy paper textures from the old reader (migrated from reader3). */
+export const paperTextures: {
+  id: string; label: string; body: string; content: string; popup: string; dark?: boolean
+}[] = [
+  { id: '', label: '纯色', body: '', content: '', popup: '' },
+  { id: '0', label: '米黄', body: '#e9e3d6', content: '#f7f2e8', popup: '#fbfbf5' },
+  { id: '1', label: '鹅黄', body: '#dfcea0', content: '#f3e9c7', popup: '#f8f1d9' },
+  { id: '2', label: '淡绿', body: '#cee0ce', content: '#e3efe3', popup: '#f4fcf4' },
+  { id: '3', label: '水蓝', body: '#cedce0', content: '#e1eef2', popup: '#e8f6f7' },
+  { id: '5', label: '浅灰', body: '#d1d1d1', content: '#dddddd', popup: '#e8e8e8' },
+  { id: '6', label: '暗夜', body: '#101113', content: '#17191a', popup: '#17191a', dark: true },
+]
+
+/** Resolve a CSS color for a theme surface, taking the active paper texture into account. */
+function texturedColor(surface: 'body' | 'content' | 'popup', theme: ThemePreset, texture: string) {
+  const preset = paperTextures.find(p => p.id === texture)
+  return preset?.[surface] || theme[surface]
 }
 
 export const themePresets: ThemePreset[] = [
@@ -200,6 +222,8 @@ export const useReaderStore = defineStore('reader', () => {
   const preloadedContent = ref<Map<number, string>>(new Map()) // index -> content
   const isAutoScrolling = ref(false)
   const chapterScrollProgress = ref(0)
+  /** Raw scrollTop of the reading container, used to restore bookmark positions. */
+  const chapterScrollTop = ref(0)
   const readChapterKeys = ref<Set<string>>(new Set())
   const progressDirty = ref(false)
   const lastServerProgressKey = ref('')
@@ -264,8 +288,31 @@ export const useReaderStore = defineStore('reader', () => {
   })
 
   const currentTheme = computed(() => {
-    if (isNight.value) return themePresets[themePresets.length - 1]
-    return themePresets[themeIndex.value] || themePresets[0]
+    const texture = config.paperTexture
+    const darkTexture = paperTextures.find(p => p.id === texture)?.dark === true
+    // Global dark mode (appStore.theme) must also switch the reader to a dark surface.
+    const globalDark = appStore.theme === 'dark'
+    const isDark = isNight.value || darkTexture || globalDark
+
+    const theme = isNight.value || globalDark
+      ? themePresets[themePresets.length - 1]
+      : (themePresets[themeIndex.value] || themePresets[0])
+
+    // A dark background must always use light text for readable contrast.
+    const fontColor = isDark ? '#ffffff' : theme.fontColor
+
+    // In night/global dark mode, skip all paper textures (use the dark theme).
+    // A dark paper texture in light mode still applies its own dark colors.
+    if (isNight.value || globalDark || !texture) {
+      return { ...theme, fontColor, popup: isDark ? 'var(--color-bg-elevated)' : theme.popup }
+    }
+    return {
+      ...theme,
+      fontColor,
+      body: texturedColor('body', theme, texture),
+      content: texturedColor('content', theme, texture),
+      popup: texturedColor('popup', theme, texture),
+    }
   })
 
   function setThemeIndex(idx: number) {
@@ -1513,7 +1560,7 @@ export const useReaderStore = defineStore('reader', () => {
     } catch { /* ignore */ }
   }
 
-  async function addBookmark(pos: number = 0, snippet: string = '') {
+  async function addBookmark(pos: number = chapterScrollTop.value, snippet: string = '') {
     if (!book.value || !currentChapter.value) return
     const b: Bookmark = {
       bookName: book.value.name,
@@ -1583,9 +1630,10 @@ export const useReaderStore = defineStore('reader', () => {
 
   return {
     book, chapters, currentIndex, content, loading, chaptersLoading,
+    chapterScrollProgress, chapterScrollTop,
     currentChapter, hasNext, hasPrev, readingProgress,
       loadBook, loadChapter, fetchChapterContent, setActiveChapterState, refreshContent, nextChapter, prevChapter, clear,
-      chapterScrollProgress, setChapterScrollProgress,
+      setChapterScrollProgress,
       getPersistedReaderSession, restorePersistedSession,
       persistProgress, flushProgressToServer, flushProgressToServerKeepalive,
       config, updateConfig, resetConfig, saveConfig,

@@ -120,7 +120,7 @@
           :class="{ checked: isBookmarkSelected(bm) }"
           @click.stop="toggleBookmarkSelection(bm)"
         >
-          鉁?
+           ✓
         </button>
         <div class="bm-header">
           <span class="bm-chapter">{{ bm.chapterName }}</span>
@@ -150,6 +150,7 @@ const props = withDefaults(defineProps<{
 })
 const emit = defineEmits<{
   jumpChapter: [index: number]
+  jumpBookmark: [target: { index: number; pos: number }]
 }>()
 
 const store = useReaderStore()
@@ -197,7 +198,18 @@ watch(() => store.book?.bookUrl, () => {
 
 watch(() => store.chapters, () => {
   void refreshCachedChapterState()
+  scrollToCurrent()
 }, { deep: true })
+
+watch(() => store.currentIndex, () => {
+  scrollToCurrent()
+})
+
+// Re-locate when switching back to the directory tab (chapters may have loaded
+// while the bookmark tab was visible).
+watch(activeTab, (tab) => {
+  if (tab === 'chapters') scrollToCurrent()
+})
 
 function scrollToCurrent() {
   nextTick(() => {
@@ -244,10 +256,8 @@ async function goToBookmark(bm: Bookmark) {
     toggleBookmarkSelection(bm)
     return
   }
-  if (bm.chapterIndex !== undefined) {
-    await store.loadChapter(bm.chapterIndex)
-    // Position scrolling could be added here if needed
-    store.closePanel()
+  if (bm.chapterIndex !== undefined && bm.chapterIndex >= 0) {
+    emit('jumpBookmark', { index: bm.chapterIndex, pos: bm.chapterPos || 0 })
   }
 }
 
@@ -270,7 +280,7 @@ function toggleBookmarkSelection(bm: Bookmark) {
 
 async function addCurrentBookmark() {
   await store.addBookmark()
-  appStore.showToast('宸叉坊鍔犲綋鍓嶉〉涔︾', 'success')
+  appStore.showToast('已添加当前页书签', 'success')
 }
 
 async function handleBatchAction() {
@@ -286,7 +296,7 @@ async function handleBatchAction() {
   await store.removeBookmarks(items)
   selectedBookmarkKeys.value.clear()
   bookmarkEditMode.value = false
-  appStore.showToast(`&#x5DF2;&#x5220;&#x9664; ${items.length} &#x6761;&#x4E66;&#x7B7E;`, 'success')
+  appStore.showToast(`已删除 ${items.length} 条书签`, 'success')
 }
 
 function formatDate(ts?: number) {
