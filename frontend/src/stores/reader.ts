@@ -298,8 +298,14 @@ export const useReaderStore = defineStore('reader', () => {
       ? themePresets[themePresets.length - 1]
       : (themePresets[themeIndex.value] || themePresets[0])
 
-    // A dark background must always use light text for readable contrast.
-    const fontColor = isDark ? '#ffffff' : theme.fontColor
+    // Dark reading theme (night mode / dark preset / dark paper texture) needs light text.
+    // When the theme is dark but the chosen paper texture is a light one, the surface stays
+    // bright, so white text washes out — use a bright yellow instead for readable contrast.
+    const darkTheme = isNight.value || globalDark ||
+      (themePresets[themeIndex.value] || themePresets[0]).fontColor === '#ffffff'
+    const fontColor = isDark
+      ? (darkTheme && !darkTexture && texture ? '#ffe000' : '#ffffff')
+      : theme.fontColor
 
     // In night/global dark mode, skip all paper textures (use the dark theme).
     // A dark paper texture in light mode still applies its own dark colors.

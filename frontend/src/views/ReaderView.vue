@@ -494,7 +494,9 @@ const currentFontFamily = computed(() => {
 
 // Dark backgrounds need a heavier weight for readability; keep the user's choice if already bold.
 const effectiveFontWeight = computed(() => {
-  const isDark = store.isNight || appStore.theme === 'dark' || store.currentTheme.fontColor === '#ffffff'
+  const color = store.currentTheme.fontColor
+  const isDarkText = color === '#ffffff' || color === '#ffe000'
+  const isDark = store.isNight || appStore.theme === 'dark' || isDarkText
   return isDark && config.value.fontWeight < 500 ? 500 : config.value.fontWeight
 })
 
