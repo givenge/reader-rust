@@ -77,3 +77,43 @@ describe('reader local txt chapters', () => {
     })
   })
 })
+
+describe('reader theme contrast', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    const storage = new Map<string, string>()
+    vi.stubGlobal('localStorage', {
+      getItem: vi.fn((key: string) => storage.get(key) ?? null),
+      setItem: vi.fn((key: string, value: string) => storage.set(key, value)),
+      removeItem: vi.fn((key: string) => storage.delete(key)),
+      clear: vi.fn(() => storage.clear()),
+    })
+  })
+
+  it('uses deep-black text for light paper textures with the dark-gray preset', () => {
+    const readerStore = useReaderStore()
+    // 暗灰 preset (index 7) paired with 米黄/鹅黄/淡绿/水蓝 textures.
+    readerStore.setThemeIndex(7)
+
+    for (const id of ['0', '1', '2', '3']) {
+      readerStore.updateConfig('paperTexture', id)
+      expect(readerStore.currentTheme.fontColor, `texture ${id}`).toBe('#111')
+    }
+  })
+
+  it('keeps light text on genuinely dark surfaces', () => {
+    const appStore = useAppStore()
+    const readerStore = useReaderStore()
+    readerStore.setThemeIndex(7)
+    const isLight = (c: string) => ['#ffffff', '#c8c8c8', '#eee'].includes(c)
+
+    // Dark 暗夜 texture in light mode.
+    readerStore.updateConfig('paperTexture', '6')
+    expect(isLight(readerStore.currentTheme.fontColor)).toBe(true)
+
+    // Global dark mode overrides any light texture.
+    readerStore.updateConfig('paperTexture', '0')
+    appStore.setTheme('dark')
+    expect(isLight(readerStore.currentTheme.fontColor)).toBe(true)
+  })
+})

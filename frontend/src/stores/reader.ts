@@ -129,7 +129,7 @@ export const themePresets: ThemePreset[] = [
   { name: '天蓝', body: '#dce8f0', content: '#e8f0f6', fontColor: '#2c3e50', popup: '#e8f0f6' },
   { name: '粉白', body: '#f5e4e8', content: '#faf0f3', fontColor: '#4a2d36', popup: '#faf0f3' },
   { name: '浅灰', body: '#eaeaea', content: '#f5f5f5', fontColor: '#333', popup: '#f5f5f5' },
-  { name: '暗灰', body: '#808080', content: '#999', fontColor: '#eee', popup: '#888' },
+  { name: '暗灰', body: '#808080', content: '#999', fontColor: '#111', popup: '#888' },
   { name: '暗夜', body: '#141414', content: '#16213e', fontColor: '#c8c8c8', popup: '#141414' },
 ]
 
@@ -298,14 +298,15 @@ export const useReaderStore = defineStore('reader', () => {
       ? themePresets[themePresets.length - 1]
       : (themePresets[themeIndex.value] || themePresets[0])
 
-    // Dark reading theme (night mode / dark preset / dark paper texture) needs light text.
-    // When the theme is dark but the chosen paper texture is a light one, the surface stays
-    // bright, so white text washes out — use a bright yellow instead for readable contrast.
-    const darkTheme = isNight.value || globalDark ||
-      (themePresets[themeIndex.value] || themePresets[0]).fontColor === '#ffffff'
+    // A light paper texture paired with a dark preset keeps a bright surface, so
+    // light text washes out — use deep-black text for readable contrast. Genuine
+    // dark surfaces (night mode, global dark mode, or the dark 暗夜 texture) keep
+    // light text.
+    const lightTextureOnDarkPreset = texture && !darkTexture && !isNight.value && !globalDark &&
+      themeIndex.value === 7
     const fontColor = isDark
-      ? (darkTheme && !darkTexture && texture ? '#ffe000' : '#ffffff')
-      : theme.fontColor
+      ? (lightTextureOnDarkPreset ? '#111' : themePresets[themePresets.length - 1].fontColor)
+      : (lightTextureOnDarkPreset ? '#111' : theme.fontColor)
 
     // In night/global dark mode, skip all paper textures (use the dark theme).
     // A dark paper texture in light mode still applies its own dark colors.
